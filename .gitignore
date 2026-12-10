@@ -4,3 +4,12 @@
 
 .idea/
 .vscode/
+
+.runner
+.credentials*
+.service
+_work/
+_diag/
+*.zip
+*.tar.gz
+*.log

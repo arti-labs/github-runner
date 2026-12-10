@@ -29,7 +29,7 @@ RUN case "${TARGETARCH}" in \
     curl -fsSL \
     "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${ARCH}-${RUNNER_VERSION}.tar.gz" \
     -o /tmp/runner.tar.gz && \
-    if [ -n "${RUNNER_SHA256}" ]; then echo "${RUNNER_SHA256}  /tmp/runner.tar.gz" | sha256sum -c -; else echo "WARNING: runner checksum not supplied" >&2; fi && \
+    if [ -n "${RUNNER_SHA256}" ]; then echo "${RUNNER_SHA256}  /tmp/runner.tar.gz" | sha256sum -c -; else echo "Runner checksum required" >&2; exit 1; fi && \
     tar -xzf /tmp/runner.tar.gz && rm /tmp/runner.tar.gz && \
     ./bin/installdependencies.sh
 

@@ -22,6 +22,7 @@ services:
       context: .
       args:
         RUNNER_VERSION: ${RUNNER_VERSION}
+        RUNNER_SHA256: ${RUNNER_SHA256:-}
 
     environment:
       RUNNER_NAME: arti-runner-01

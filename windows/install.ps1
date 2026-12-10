@@ -4,10 +4,10 @@ param(
     [string]$RunnerVersion = "2.338.2",
     [string]$RunnerName = "arti-windows-01",
     [string]$RunnerDirectory,
-    [string]$ExpectedSha256,
+    [Parameter(Mandatory=$true)][ValidatePattern("^[a-fA-F0-9]{64}$")][string]$ExpectedSha256,
     [string]$GitHubUrl = "https://github.com/arti-labs",
     [string]$RunnerGroup = "Default",
-    [string]$RunnerLabels = "desktop,build,arti-labs"
+    [string]$RunnerLabels = "native,desktop,build,arti-labs"
 )
 
 $ErrorActionPreference = "Stop"
@@ -78,7 +78,8 @@ try {
         --labels $RunnerLabels `
         --work "_work" `
         --unattended `
-        --runasservice
+        --runasservice `
+        --windowslogonaccount "NT AUTHORITY\NETWORK SERVICE"
 
     if ($LASTEXITCODE -ne 0) {
         throw "Runner registration failed."
