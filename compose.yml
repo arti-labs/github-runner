@@ -1,0 +1,58 @@
+name: github-runner
+
+x-runner: &runner
+  image: arti-labs/github-runner:${RUNNER_VERSION}
+  pull_policy: never
+
+  restart: unless-stopped
+  init: true
+
+  env_file:
+    - .env
+
+  group_add:
+    - "${DOCKER_GID}"
+
+services:
+  runner-01:
+    <<: *runner
+    container_name: arti-runner-01
+
+    build:
+      context: .
+      args:
+        RUNNER_VERSION: ${RUNNER_VERSION}
+
+    environment:
+      RUNNER_NAME: arti-runner-01
+
+    volumes:
+      - runner-01-data:/home/runner/actions-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  runner-02:
+    <<: *runner
+    container_name: arti-runner-02
+
+    environment:
+      RUNNER_NAME: arti-runner-02
+
+    volumes:
+      - runner-02-data:/home/runner/actions-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  runner-03:
+    <<: *runner
+    container_name: arti-runner-03
+
+    environment:
+      RUNNER_NAME: arti-runner-03
+
+    volumes:
+      - runner-03-data:/home/runner/actions-runner
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  runner-01-data:
+  runner-02-data:
+  runner-03-data:
