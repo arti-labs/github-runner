@@ -1,6 +1,6 @@
 # Arti Labs — GitHub Self-hosted Runners
 
-Hệ thống GitHub Actions Self-hosted Runner dành cho **Arti Labs**, triển khai bằng Docker Compose trên Windows 11 với Docker Desktop và WSL2.
+Hệ thống GitHub Actions Self-hosted Runner dành cho **Arti Labs**, triển khai trên Windows 11 với 3 Linux Docker Runner (WSL2) và 3 Windows Native Runner (Windows Service).
 
 Repository: https://github.com/arti-labs/github-runner
 
@@ -43,7 +43,7 @@ GitHub Organization: arti-labs
        Docker Engine
 ```
 
-Mỗi runner thực hiện tối đa một job tại một thời điểm. Với ba runner, hệ thống có thể xử lý tối đa ba job đồng thời nếu GitHub cho phép và phần cứng đáp ứng.
+Mỗi runner thực hiện tối đa một job tại một thời điểm. Với ba Linux Runner và ba Windows Runner sau khi cài đặt, hệ thống có thể xử lý tối đa sáu job đồng thời nếu GitHub cho phép và phần cứng đáp ứng. Sơ đồ trên mô tả riêng nhóm Linux; nhóm Windows chạy trực tiếp trên host.
 
 ## 2. Yêu cầu hệ thống
 
@@ -103,7 +103,15 @@ Nếu container chạy thành công thì Docker Engine đã sẵn sàng.
 github-runner/
 ├── .github/
 │   └── workflows/
-│       └── test-runners.yml
+│       ├── test-runners.yml
+│       └── test-windows.yml
+├── windows/
+│   ├── install.ps1
+│   ├── uninstall.ps1
+│   ├── start.ps1
+│   ├── stop.ps1
+│   ├── restart.ps1
+│   └── status.ps1
 ├── Dockerfile
 ├── compose.yml
 ├── entrypoint.sh
@@ -989,7 +997,7 @@ Các cải tiến dự kiến:
 - [ ] Build cache dùng chung.
 - [ ] Runner chuyên dụng cho deployment.
 - [ ] Runner chuyên dụng cho GPU.
-- [ ] Windows-native runner cho ứng dụng desktop.
+- [x] Script Windows-native runner cho ứng dụng desktop (cần triển khai và kiểm thử trên host).
 - [ ] Quản lý tập trung các Runner Groups.
 
 ## 26. Tài liệu tham khảo
@@ -999,6 +1007,103 @@ Các cải tiến dự kiến:
 - GitHub Runner Releases: https://github.com/actions/runner/releases
 - Docker Desktop: https://docs.docker.com/desktop/
 - Docker Compose: https://docs.docker.com/compose/
+
+
+## 27. Windows Native Runner
+
+Bổ sung ba Windows Runner chạy dưới dạng Windows Service, độc lập với Docker Desktop. Không cần thay đổi ba Linux Runner hiện có.
+
+| Runner | Thư mục | Labels bổ sung |
+|---|---|---|
+| arti-windows-01 | D:\actions-runner\arti-windows-01 | desktop,build,arti-labs |
+| arti-windows-02 | D:\actions-runner\arti-windows-02 | desktop,build,arti-labs |
+| arti-windows-03 | D:\actions-runner\arti-windows-03 | desktop,build,arti-labs |
+
+### Cài đặt
+
+1. Mở https://github.com/organizations/arti-labs/settings/actions/runners.
+2. Chọn New self-hosted runner → Windows → x64. Sao chép registration token.
+3. Kiểm tra phiên bản runner. Script mặc định dùng 2.338.2; có thể truyền -RunnerVersion để chọn phiên bản phù hợp.
+4. Mở PowerShell Administrator, kiểm tra mã nguồn script trước khi chạy.
+
+~~~powershell
+cd D:\projects\github-runner
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+
+.\windows\install.ps1 -RunnerName arti-windows-01 -RunnerDirectory 'D:\actions-runner\arti-windows-01'
+.\windows\install.ps1 -RunnerName arti-windows-02 -RunnerDirectory 'D:\actions-runner\arti-windows-02'
+.\windows\install.ps1 -RunnerName arti-windows-03 -RunnerDirectory 'D:\actions-runner\arti-windows-03'
+~~~
+
+Nhập token khi mỗi script yêu cầu. Có thể dùng chung token còn hiệu lực; không lưu token vào .env. Script tải ZIP chính thức, giải nén, đăng ký runner và cài service. Mỗi runner cần thư mục riêng. Nếu file .runner đã tồn tại, script bỏ qua đăng ký; kiểm tra service thay vì xóa cấu hình tùy tiện.
+
+~~~powershell
+Get-Service 'actions.runner.arti-labs.arti-windows-*'
+~~~
+
+Kiểm tra cả ba runner ở trạng thái Idle trên GitHub. Đây là trạng thái mong đợi sau cài đặt.
+
+## 28. Quản lý Windows Runner
+
+Chạy từ thư mục repository trong PowerShell Administrator. Các script mặc định chọn runner 01; dùng -RunnerName để chọn runner khác.
+
+~~~powershell
+.\windows\status.ps1 -RunnerName arti-windows-02
+.\windows\start.ps1 -RunnerName arti-windows-02
+.\windows\stop.ps1 -RunnerName arti-windows-02
+.\windows\restart.ps1 -RunnerName arti-windows-02
+~~~
+
+Quản lý đồng loạt (đợi job hoàn tất trước khi dừng hoặc restart):
+
+~~~powershell
+Get-Service 'actions.runner.arti-labs.arti-windows-*' | Start-Service
+Get-Service 'actions.runner.arti-labs.arti-windows-*' | Stop-Service
+Get-Service 'actions.runner.arti-labs.arti-windows-*' | Restart-Service
+~~~
+
+Gỡ runner: lấy Removal Token trên trang quản lý runner tương ứng, sau đó chạy:
+
+~~~powershell
+.\windows\uninstall.ps1 -RunnerDirectory 'D:\actions-runner\arti-windows-02'
+~~~
+
+Script không tự xóa thư mục. Chỉ xóa dữ liệu khi xác nhận gỡ đăng ký thành công và không cần workspace.
+
+## 29. Kiểm thử và định tuyến job
+
+Workflow .github/workflows/test-windows.yml hiện có chạy một job kiểm tra Windows, CPU, RAM và workspace. Vào Actions → Test Windows Runner → Run workflow.
+
+Để kiểm thử ba job đồng thời, bổ sung vào job test, cùng cấp với runs-on và steps:
+
+~~~yaml
+strategy:
+  fail-fast: false
+  max-parallel: 3
+  matrix:
+    job: [1, 2, 3]
+~~~
+
+Có thể thêm bước Start-Sleep -Seconds 30 với shell: powershell để quan sát chạy đồng thời. GitHub không bảo đảm mỗi job được gán một runner khác nhau; kiểm tra tên runner trong log.
+
+| Workload | runs-on |
+|---|---|
+| Linux, Docker build/deploy | [self-hosted, linux, docker, arti-labs] |
+| Windows native, desktop, EXE/MSI | [self-hosted, windows, x64, desktop, arti-labs] |
+
+Runner Group phải cấp quyền cho repository. Cài Git, Node.js, Rust, Visual Studio Build Tools hoặc Windows SDK tùy dự án; kiểm tra PATH và quyền dưới tài khoản service. Windows Service không có desktop tương tác; GUI test có thể cần môi trường riêng.
+
+## 30. Vận hành kết hợp, bảo mật và xử lý lỗi
+
+- Windows Service có thể khởi động trước khi đăng nhập nếu cấu hình tự động và mạng sẵn sàng. Docker Desktop thường cần phiên đăng nhập; kiểm tra lại sau reboot.
+- Cả hai nhóm chỉ cần kết nối outbound HTTPS; không mở thêm cổng inbound.
+- Sáu runner chia sẻ CPU, RAM và ổ đĩa. Giảm số runner hoạt động nếu build hoặc AI gây quá tải.
+- Chỉ cấp quyền cho repository và workflow đáng tin cậy. Không chạy job bằng Administrator; Windows job có quyền của tài khoản service.
+- Bảo vệ thư mục runner và credentials bằng ACL. Không commit .runner, .credentials hoặc _work. Khi phục hồi trên host mới, ưu tiên đăng ký lại.
+- Khi nâng cấp Windows Runner, đợi job hoàn tất, kiểm tra phiên bản và cơ chế tự cập nhật chính thức. Nếu phải cài lại, gỡ đăng ký bằng Removal Token rồi cài lại phiên bản phù hợp.
+- Nếu Offline, kiểm tra Get-Service, log trong thư mục _diag, kết nối HTTPS và quyền tài khoản service. Nếu job chờ, kiểm tra labels và Runner Group.
+- Có thể mở rộng Windows Runner bằng install.ps1 với tên và thư mục mới, token còn hiệu lực.
+
 
 ---
 
