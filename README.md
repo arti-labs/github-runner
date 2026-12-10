@@ -1,261 +1,71 @@
 # Arti Labs — GitHub Self-hosted Runners
 
-Hướng dẫn cài đặt, sử dụng và vận hành GitHub Actions Self-hosted Runner trên Windows 11.
+Hướng dẫn cài đặt và vận hành GitHub Actions Runner. Ưu tiên một Linux Native và một Windows Native runner; Docker là tùy chọn.
 
-**Mô hình:** 3 Linux Docker Runner (Docker Desktop + WSL2) và 3 Windows Native Runner (Windows Service). Tối đa 6 job đồng thời nếu đủ tài nguyên. Repository: https://github.com/arti-labs/github-runner
+## Chuẩn bị
 
-> README chỉ hướng dẫn thao tác. Xem trực tiếp Dockerfile, compose.yml, entrypoint.sh, các script PowerShell và workflow trong repository khi cần xem mã nguồn.
-
-## 1. Yêu cầu
-
-- Windows 11, PowerShell và Git.
-- Docker Desktop sử dụng Linux containers và WSL2; Docker Compose V2.
-- Quyền quản lý Runner của Organization arti-labs.
-- Kết nối Internet outbound HTTPS/TCP 443; không cần mở port inbound.
-
-Mở Docker Desktop → Settings → General → bật WSL 2 based engine. Có thể bật khởi động Docker Desktop khi đăng nhập Windows.
-
-Kiểm tra môi trường:
-
-~~~powershell
-docker version
-docker compose version
-wsl --status
-docker run --rm hello-world
-~~~
-
-Clone lần đầu:
-
-~~~powershell
-cd D:\projects
+```bash
 git clone https://github.com/arti-labs/github-runner.git
 cd github-runner
-~~~
+```
 
-Nếu đã clone, cập nhật:
+Lấy phiên bản, SHA-256 đúng hệ điều hành và kiến trúc, registration token tại Organization Settings → Actions → Runners → New self-hosted runner. Chỉ cấp runner cho repository private đáng tin cậy. Không commit token.
 
-~~~powershell
-cd D:\projects\github-runner
-git pull origin main
-~~~
+## Linux Native
 
-## 2. Cài 3 Linux Docker Runner
+Ubuntu x64, systemd, curl, tar, sudo. Cài Docker Engine riêng nếu cần.
 
-### Bước 1 — Kiểm tra Docker socket
+```bash
+sudo bash linux/install.sh VERSION SHA256
+sudo bash linux/status.sh
+```
 
-~~~powershell
-docker run --rm -v /var/run/docker.sock:/var/run/docker.sock alpine stat -c '%g' /var/run/docker.sock
-~~~
-
-Ghi lại kết quả cho biến DOCKER_GID (máy được cấu hình trước đó trả về 0).
-
-### Bước 2 — Lấy Registration Token
-
-Truy cập https://github.com/organizations/arti-labs/settings/actions/runners → New self-hosted runner → Linux → x64. Sao chép chuỗi sau tham số --token trong phần Configure.
-
-Token thường hết hạn sau một giờ. Không chia sẻ hoặc commit token.
-
-### Bước 3 — Tạo .env
-
-~~~powershell
-Copy-Item .env.example .env
-notepad .env
-~~~
-
-Điền GITHUB_URL, RUNNER_VERSION, RUNNER_TOKEN, RUNNER_GROUP, RUNNER_LABELS và DOCKER_GID theo mẫu. Kiểm tra phiên bản runner tại https://github.com/actions/runner/releases.
-
-### Bước 4 — Build và chạy
-
-~~~powershell
-docker compose config --quiet
-docker compose build runner-01
-docker compose up -d --no-build
-docker compose ps
-docker compose logs -f
-~~~
-
-Chỉ build runner-01 vì các container dùng chung image. Xác nhận 3 runner sau ở trạng thái Idle trên trang GitHub:
-
-| Runner | Môi trường |
-|---|---|
-| arti-runner-01 | Linux Docker |
-| arti-runner-02 | Linux Docker |
-| arti-runner-03 | Linux Docker |
-
-Khi cả ba runner đã đăng ký, có thể đặt RUNNER_TOKEN thành chuỗi rỗng trong .env rồi tạo lại container:
-
-~~~powershell
-docker compose up -d --no-build --force-recreate
-~~~
-
-**Không chạy docker compose down -v**, vì lệnh này xóa volume chứa dữ liệu đăng ký.
-
-## 3. Cài 3 Windows Native Runner
-
-Windows Runner chạy trực tiếp trên host qua Windows Service, không nằm trong Docker.
-
-### Bước 1 — Lấy token
-
-Tại https://github.com/organizations/arti-labs/settings/actions/runners → New self-hosted runner → Windows → x64. Sao chép Registration Token. Nếu dùng phiên bản khác mặc định của script, truyền tham số RunnerVersion tương ứng.
-
-### Bước 2 — Cài đặt hàng loạt
-
-Mở PowerShell **Run as administrator**:
-
-~~~powershell
-cd D:\projects\github-runner
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\windows\install-all.ps1 -Count 3
-~~~
-
-Nhập Registration Token khi được yêu cầu. Nếu cần xác minh ZIP, cung cấp checksum chính thức qua tùy chọn ExpectedSha256. Script hỗ trợ cài nhiều runner và bỏ qua runner đã đăng ký sau khi kiểm tra service.
-
-| Runner | Thư mục cài đặt |
-|---|---|
-| arti-windows-01 | D:\actions-runner\arti-windows-01 |
-| arti-windows-02 | D:\actions-runner\arti-windows-02 |
-| arti-windows-03 | D:\actions-runner\arti-windows-03 |
-
-Nếu muốn cài riêng:
-
-~~~powershell
-.\windows\install.ps1 -RunnerName arti-windows-02 -RunnerDirectory 'D:\actions-runner\arti-windows-02'
-~~~
-
-### Bước 3 — Kiểm tra dịch vụ
-
-~~~powershell
-Get-Service 'actions.runner.arti-labs.arti-windows-*'
-.\windows\status.ps1 -RunnerName arti-windows-01
-~~~
-
-Xác nhận ba runner Windows ở trạng thái Idle trên GitHub. Không tự xóa file đăng ký nếu service báo lỗi.
-
-## 4. Kiểm thử bằng GitHub Actions
-
-Mở tab [Actions của repository Private runner-tests](https://github.com/arti-labs/runner-tests/actions) để kiểm thử server thật. Cấp quyền Runner Group cho runner-tests trước khi chạy:
-
-- **Test Self-hosted Runners**: chạy 3 job Linux và kiểm tra Docker.
-- **Test Windows Runner**: chạy 3 job Windows kiểm tra hệ điều hành và workspace.
-
-Riêng **Validate configuration** chạy tại [Actions của github-runner](https://github.com/arti-labs/github-runner/actions) trên GitHub-hosted runners để kiểm tra cú pháp shell, PowerShell và Docker Compose. Không cấp quyền self-hosted runner cho github-runner khi công khai repository.
-
-Chọn workflow → Run workflow. Kiểm tra từng job có kết quả Success. Trạng thái Idle không đồng nghĩa đã chạy job thành công.
-
-Để sử dụng trong repository khác, cấu hình runs-on theo môi trường:
-
-| Công việc | runs-on |
-|---|---|
-| Linux/Docker | self-hosted, linux, docker, arti-labs |
-| Windows/Desktop | self-hosted, windows, x64, desktop, arti-labs |
-
-Repository phải được Runner Group cấp quyền. Windows Runner cần cài bộ công cụ build thực tế (ví dụ Node.js, Rust, Visual Studio Build Tools, Windows SDK); công cụ phải hoạt động dưới tài khoản Windows Service.
-
-## 5. Quản lý hàng ngày
-
-Mở PowerShell Administrator:
-
-~~~powershell
-cd D:\projects\github-runner
-~~~
+Thay VERSION và SHA256 bằng giá trị chính thức. Script hỏi token và tạo tài khoản arti-runner. Nếu cần Docker, cấp nhóm docker cho arti-runner, restart service khi Idle và thêm label docker trên GitHub. Quyền Docker tương đương root. Chỉ thêm label deploy khi đã chuẩn bị quyền triển khai phù hợp.
 
 | Tác vụ | Lệnh |
 |---|---|
-| Xem trạng thái tất cả runner | .\scripts\status-all.ps1 |
-| Khởi động tất cả | .\scripts\start-all.ps1 |
-| Dừng tất cả | .\scripts\stop-all.ps1 |
-| Restart tất cả | .\scripts\restart-all.ps1 |
-| Xem container Linux | docker compose ps |
-| Xem Linux logs | docker compose logs -f |
-| Theo dõi tài nguyên | docker stats |
+| Start | sudo bash linux/start.sh |
+| Stop | sudo bash linux/stop.sh |
+| Restart | sudo bash linux/restart.sh |
+| Status | sudo bash linux/status.sh |
+| Remove | sudo bash linux/uninstall.sh |
 
-Quản lý riêng Linux Runner:
+Các lệnh quản lý nhận tên runner làm đối số đầu tiên nếu khác arti-linux-01. Cài runner bổ sung bằng đối số thứ ba của install.sh. Gỡ cần removal token; thư mục được giữ lại. Chỉ dừng khi job kết thúc.
 
-~~~powershell
-docker compose stop runner-03
-docker compose start runner-03
-docker compose logs -f runner-03
-~~~
+## Windows Native
 
-Quản lý riêng Windows Runner:
+Mở PowerShell Administrator. Cài Git, PowerShell 7, Python và các công cụ build cần thiết vào Machine PATH.
 
-~~~powershell
-.\windows\status.ps1 -RunnerName arti-windows-02
-.\windows\stop.ps1 -RunnerName arti-windows-02
-.\windows\start.ps1 -RunnerName arti-windows-02
-.\windows\restart.ps1 -RunnerName arti-windows-02
-~~~
+```powershell
+.\windows\install.ps1 -RunnerVersion VERSION -ExpectedSha256 SHA256
+.\windows\status.ps1
+```
 
-**Chỉ dừng hoặc restart khi job đang chạy đã hoàn tất**; script hiện không tự chờ job hoàn thành.
+Thay VERSION và SHA256 bằng giá trị chính thức. Service dùng NETWORK SERVICE. Dùng -RunnerName và -RunnerDirectory để cài riêng runner khác. Cài nhiều runner bằng install-all.ps1 -Count N -ExpectedSha256 SHA256 -RunnerVersion VERSION.
 
-## 6. Mở rộng và gỡ cài đặt
+Quản lý bằng windows/start.ps1, stop.ps1, restart.ps1, status.ps1. Gỡ bằng uninstall.ps1 -RunnerDirectory PATH với removal token. Không xóa thư mục trước khi gỡ đăng ký thành công.
 
-Cài tối đa 5 Windows Runner theo tên mặc định:
+## Docker (tùy chọn)
 
-~~~powershell
-.\windows\install-all.ps1 -Count 5
-~~~
+Giữ Compose tại thư mục gốc để tương thích cài đặt cũ. Sao chép .env.example thành .env, điền token, checksum Linux đúng kiến trúc, phiên bản và DOCKER_GID thực tế. Không dùng Docker Engine production.
 
-Runner đã đăng ký sẽ được kiểm tra; runner mới cần token còn hiệu lực.
+```bash
+docker compose config --quiet
+docker compose build runner-01
+docker compose up -d --no-build runner-01
+docker compose ps
+```
 
-Thêm Linux Runner: bổ sung service mới và volume riêng trong compose.yml, sau đó lấy token mới và chạy (ví dụ khi đã khai báo runner-04):
+Có thể khởi động runner-02 và runner-03 riêng khi đủ tài nguyên. Sau đăng ký, xóa token khỏi .env và recreate đúng container đã đăng ký. Không dùng down -v. Rebuild image không tự thay binary trong volume.
 
-~~~powershell
-docker compose up -d --no-build runner-04
-~~~
+## Kiểm thử
 
-Gỡ Windows Runner: lấy **Removal Token** của runner tương ứng trên GitHub và chạy:
+Repository public này không chạy GitHub-hosted hoặc self-hosted workflow. Kiểm thử hạ tầng tại [runner-tests](https://github.com/arti-labs/runner-tests/actions) (private).
 
-~~~powershell
-.\windows\uninstall.ps1 -RunnerDirectory 'D:\actions-runner\arti-windows-02'
-~~~
+Linux: `runs-on: [self-hosted, linux, x64, native, arti-labs]`
 
-Chỉ xóa thư mục sau khi xác nhận việc gỡ đăng ký thành công.
+Windows: `runs-on: [self-hosted, windows, x64, native, desktop, arti-labs]`
 
-## 7. Bảo mật và mạng
+Kiểm tra script cục bộ trước khi cài mới. Không chạy mã PR chưa được kiểm tra trên runner production.
 
-- Không cần mở cổng inbound, port forwarding hoặc public IP. Runner chủ động kết nối GitHub qua HTTPS/TCP 443.
-- Chỉ cấp quyền runner cho repository và workflow đáng tin cậy; hạn chế Runner Groups.
-- Linux Runner dùng Docker socket, nên workflow có thể điều khiển Docker Engine. Không mở cổng Docker TCP 2375.
-- Windows Runner có quyền của tài khoản service; không chạy job với quyền Administrator.
-- Không commit .env, registration token, runner credentials hoặc workspace.
-- Các runner dùng chung CPU, RAM, ổ đĩa; đừng chạy quá nhiều build nặng đồng thời.
-- Docker Desktop thường phụ thuộc phiên đăng nhập Windows; Windows Services có thể hoạt động trước khi đăng nhập nếu được cấu hình đúng.
-
-## 8. Nâng cấp và sao lưu
-
-Trước khi nâng cấp, hãy đợi job kết thúc, sao lưu cấu hình và kiểm tra phiên bản mới tại https://github.com/actions/runner/releases.
-
-**Linux:** volume hiện mount toàn bộ thư mục actions-runner. Rebuild image có thể không thay được binary trong volume. Không xóa volume tùy tiện; cần lên kế hoạch nâng cấp, gỡ/đăng ký lại khi cần.
-
-**Windows:** kiểm tra phiên bản và cơ chế tự cập nhật chính thức. Nếu phải cài lại, dùng Removal Token để gỡ đăng ký trước khi cài lại.
-
-~~~powershell
-cd D:\projects\github-runner
-git pull origin main
-docker volume ls
-~~~
-
-## 9. Khắc phục lỗi
-
-| Triệu chứng | Thao tác |
-|---|---|
-| Image already exists khi build | docker compose build runner-01; docker compose up -d --no-build |
-| Registration Token expired | Lấy token mới từ Organization Runner Settings |
-| Docker permission denied | Kiểm tra DOCKER_GID và docker compose exec runner-01 docker info |
-| Linux Runner Offline | Kiểm tra Docker Desktop, docker compose ps, docker compose logs --tail 100 runner-01 |
-| Windows Runner Offline | Kiểm tra Windows Service, thư mục _diag và kết nối Internet |
-| Workflow Queued | Kiểm tra Idle, runs-on labels, Runner Group và runner đang bận |
-| Tool build không tìm thấy | Cài dependency và kiểm tra PATH dưới tài khoản chạy job |
-| Service Windows không khởi tạo | Kiểm tra log cài đặt, quyền admin và service metadata |
-
-## Tham khảo
-
-- [GitHub Self-hosted Runners](https://docs.github.com/en/actions/hosting-your-own-runners)
-- [GitHub Runner Releases](https://github.com/actions/runner/releases)
-- [Docker Desktop](https://docs.docker.com/desktop/)
-- [Docker Compose](https://docs.docker.com/compose/)
-
----
-
-**Arti Labs — Self-hosted CI/CD Infrastructure** · https://github.com/arti-labs
+Xem [bảo mật](docs/security.md), [di chuyển](docs/migration.md), [khắc phục lỗi](docs/troubleshooting.md).
