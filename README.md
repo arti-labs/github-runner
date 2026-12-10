@@ -133,11 +133,12 @@ Xác nhận ba runner Windows ở trạng thái Idle trên GitHub. Không tự x
 
 ## 4. Kiểm thử bằng GitHub Actions
 
-Mở tab Actions trong repository:
+Mở tab [Actions của repository Private runner-tests](https://github.com/arti-labs/runner-tests/actions) để kiểm thử server thật. Cấp quyền Runner Group cho runner-tests trước khi chạy:
 
 - **Test Self-hosted Runners**: chạy 3 job Linux và kiểm tra Docker.
 - **Test Windows Runner**: chạy 3 job Windows kiểm tra hệ điều hành và workspace.
-- **Validate configuration**: kiểm tra cú pháp shell, PowerShell và Docker Compose trên GitHub-hosted runners.
+
+Riêng **Validate configuration** chạy tại [Actions của github-runner](https://github.com/arti-labs/github-runner/actions) trên GitHub-hosted runners để kiểm tra cú pháp shell, PowerShell và Docker Compose. Không cấp quyền self-hosted runner cho github-runner khi công khai repository.
 
 Chọn workflow → Run workflow. Kiểm tra từng job có kết quả Success. Trạng thái Idle không đồng nghĩa đã chạy job thành công.
 
