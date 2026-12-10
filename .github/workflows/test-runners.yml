@@ -3,8 +3,12 @@ name: Test Self-hosted Runners
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test:
+    timeout-minutes: 10
     runs-on: [self-hosted, linux, docker, arti-labs]
 
     strategy:

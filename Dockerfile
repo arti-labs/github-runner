@@ -2,8 +2,10 @@ FROM ubuntu:24.04
 
 ARG RUNNER_VERSION=2.338.2
 ARG TARGETARCH=amd64
+ARG RUNNER_SHA256
 
 ENV DEBIAN_FRONTEND=noninteractive
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 RUN apt-get update && apt-get install -y \
     curl \
@@ -26,7 +28,9 @@ RUN case "${TARGETARCH}" in \
     esac && \
     curl -fsSL \
     "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-${ARCH}-${RUNNER_VERSION}.tar.gz" \
-    | tar -xz && \
+    -o /tmp/runner.tar.gz && \
+    if [ -n "${RUNNER_SHA256}" ]; then echo "${RUNNER_SHA256}  /tmp/runner.tar.gz" | sha256sum -c -; else echo "WARNING: runner checksum not supplied" >&2; fi && \
+    tar -xzf /tmp/runner.tar.gz && rm /tmp/runner.tar.gz && \
     ./bin/installdependencies.sh
 
 COPY entrypoint.sh /entrypoint.sh

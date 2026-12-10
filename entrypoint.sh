@@ -29,6 +29,10 @@ if [ ! -f .runner ]; then
 
 else
 
+    if [ ! -s .credentials ]; then
+        echo "Runner configuration exists but credentials are missing; restore or re-register explicitly." >&2
+        exit 1
+    fi
     echo "Runner already registered."
 
 fi

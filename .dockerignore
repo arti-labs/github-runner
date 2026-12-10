@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+.idea
+.vscode
+windows/
+scripts/
+README.md
+*.log
+*.zip
+*.tar.gz

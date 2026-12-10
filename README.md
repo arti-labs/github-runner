@@ -1072,19 +1072,9 @@ Script không tự xóa thư mục. Chỉ xóa dữ liệu khi xác nhận gỡ 
 
 ## 29. Kiểm thử và định tuyến job
 
-Workflow .github/workflows/test-windows.yml hiện có chạy một job kiểm tra Windows, CPU, RAM và workspace. Vào Actions → Test Windows Runner → Run workflow.
+Workflow .github/workflows/test-windows.yml hiện có chạy ba job theo matrix, mỗi job kiểm tra Windows, CPU, RAM và workspace. Vào Actions → Test Windows Runner → Run workflow.
 
-Để kiểm thử ba job đồng thời, bổ sung vào job test, cùng cấp với runs-on và steps:
-
-~~~yaml
-strategy:
-  fail-fast: false
-  max-parallel: 3
-  matrix:
-    job: [1, 2, 3]
-~~~
-
-Có thể thêm bước Start-Sleep -Seconds 30 với shell: powershell để quan sát chạy đồng thời. GitHub không bảo đảm mỗi job được gán một runner khác nhau; kiểm tra tên runner trong log.
+Workflow đã có matrix ba job và bước chờ 30 giây. GitHub không bảo đảm mỗi job được gán một runner khác nhau; kiểm tra tên runner trong log.
 
 | Workload | runs-on |
 |---|---|
@@ -1092,6 +1082,22 @@ Có thể thêm bước Start-Sleep -Seconds 30 với shell: powershell để qu
 | Windows native, desktop, EXE/MSI | [self-hosted, windows, x64, desktop, arti-labs] |
 
 Runner Group phải cấp quyền cho repository. Cài Git, Node.js, Rust, Visual Studio Build Tools hoặc Windows SDK tùy dự án; kiểm tra PATH và quyền dưới tài khoản service. Windows Service không có desktop tương tác; GUI test có thể cần môi trường riêng.
+
+## Quản lý hàng loạt và kiểm định
+
+Chạy PowerShell Administrator từ thư mục repo:
+
+~~~powershell
+.\windows\install-all.ps1 -Count 3
+.\scripts\status-all.ps1
+.\scripts\start-all.ps1
+.\scripts\stop-all.ps1
+.\scripts\restart-all.ps1
+~~~
+
+Các lệnh stop/restart chỉ chạy sau khi job hoàn tất. Script cài đặt nhận token riêng cho mỗi lần đăng ký. Có thể truyền -ExpectedSha256 cho Windows installer; với Linux, truyền RUNNER_SHA256 làm build argument khi build image trực tiếp. Lấy checksum chính thức tương ứng phiên bản và kiến trúc; nếu bỏ qua, installer cảnh báo và không xác minh checksum.
+
+Workflow validate.yml kiểm tra cú pháp Bash, Compose và PowerShell trên GitHub-hosted runners, không thực thi mã PR trên server riêng. Đây không phải kiểm thử runtime.
 
 ## 30. Vận hành kết hợp, bảo mật và xử lý lỗi
 

@@ -8,6 +8,12 @@ permissions:
 
 jobs:
   test:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        job: [1, 2, 3]
     runs-on:
       - self-hosted
       - windows
@@ -41,6 +47,10 @@ jobs:
         run: |
           Get-CimInstance Win32_ComputerSystem |
             Select-Object TotalPhysicalMemory
+
+      - name: Test parallel execution
+        shell: powershell
+        run: Start-Sleep -Seconds 30
 
       - name: Test Workspace
         shell: powershell

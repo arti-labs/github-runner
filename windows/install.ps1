@@ -3,13 +3,18 @@
 param(
     [string]$RunnerVersion = "2.338.2",
     [string]$RunnerName = "arti-windows-01",
-    [string]$RunnerDirectory = "D:\actions-runner\arti-windows-01",
+    [string]$RunnerDirectory,
+    [string]$ExpectedSha256,
     [string]$GitHubUrl = "https://github.com/arti-labs",
     [string]$RunnerGroup = "Default",
     [string]$RunnerLabels = "desktop,build,arti-labs"
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $RunnerDirectory) { $RunnerDirectory = Join-Path "D:\actions-runner" $RunnerName }
+$RunnerDirectory = [IO.Path]::GetFullPath($RunnerDirectory)
+$PreviousLocation = Get-Location
+try {
 
 New-Item -ItemType Directory `
     -Path $RunnerDirectory `
@@ -20,6 +25,10 @@ Set-Location $RunnerDirectory
 if (Test-Path ".runner") {
     Write-Host "Runner already registered." `
         -ForegroundColor Yellow
+    $serviceFile = Join-Path $RunnerDirectory ".service"
+    if (-not (Test-Path $serviceFile)) { throw "Registration exists but service metadata is missing. Inspect and repair or remove registration first." }
+    $serviceName = (Get-Content $serviceFile -Raw).Trim()
+    Get-Service -Name $serviceName -ErrorAction Stop
     return
 }
 
@@ -33,6 +42,10 @@ Write-Host "Downloading GitHub Actions Runner..." `
 Invoke-WebRequest `
     -Uri $DownloadUrl `
     -OutFile $Archive
+
+if ($ExpectedSha256) {
+    if ((Get-FileHash $Archive -Algorithm SHA256).Hash -ne $ExpectedSha256) { Remove-Item $Archive; throw "Runner archive checksum mismatch." }
+} else { Write-Warning "Runner checksum not supplied." }
 
 Write-Host "Extracting runner..." `
     -ForegroundColor Cyan
@@ -79,4 +92,7 @@ finally {
 Write-Host "Windows Runner installed." `
     -ForegroundColor Green
 
-Get-Service -Name "actions.runner.arti-labs.$RunnerName"
+if (-not (Test-Path ".service")) { throw "Service metadata missing after registration." }
+Get-Service -Name (Get-Content ".service" -Raw).Trim()
+} finally { Set-Location $PreviousLocation }
+
