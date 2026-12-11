@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 [[ $EUID == 0 ]] || exit 1
-name=${1:-arti-linux-01}
-[[ $name =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
-cd "/opt/arti-labs/runners/$name"
+source "$(cd -- "$(dirname -- "$0")" && pwd)/common.sh"
+require_drained "$@"
+cd "$dir"
 read -rsp "Removal token: " token; echo
-[[ -n $token ]] || exit 2
+trap 'unset token' EXIT
+[[ -n "$token" ]] || exit 2
 ./svc.sh stop
 ./svc.sh uninstall
-runuser -u arti-runner -- ./config.sh remove --token "$token"
-unset token
-echo "Directory retained."
+runuser -u "$account" -- ./config.sh remove --token "$token"
+echo "Registration removed; directory retained."

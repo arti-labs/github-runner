@@ -1,12 +1,3 @@
-#Requires -RunAsAdministrator
-
-param(
-    [string]$RunnerName = "arti-windows-01",
-    [string]$RunnerDirectory
-)
-$ErrorActionPreference = "Stop"
-if (-not $RunnerDirectory) { $RunnerDirectory = Join-Path "D:\actions-runner" $RunnerName }
-$metadata = Join-Path $RunnerDirectory ".service"
-if (-not (Test-Path $metadata)) { throw "Runner service metadata not found: $metadata" }
-$name = (Get-Content $metadata -Raw).Trim()
-Start-Service -Name $name
+param([string]$RunnerName = 'arti-windows-01', [string]$RunnerDirectory, [switch]$Drained,
+    [string]$ConfigPath = (Join-Path $PSScriptRoot '../config/runners.json'))
+& "$PSScriptRoot/../scripts/invoke-windows.ps1" -Action start -RunnerName $RunnerName -RunnerDirectory $RunnerDirectory -Drained:$Drained -ConfigPath $ConfigPath

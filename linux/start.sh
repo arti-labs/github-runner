@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-name=${1:-arti-linux-01}
-[[ $name =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
-systemctl start "actions.runner.arti-labs.$name.service"
+source "$(cd -- "$(dirname -- "$0")" && pwd)/common.sh"
+systemctl start "$(service_name)"

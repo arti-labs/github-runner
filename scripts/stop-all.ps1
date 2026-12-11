@@ -1,9 +1,3 @@
-#Requires -RunAsAdministrator
-$ErrorActionPreference = "Stop"
-$root = Split-Path $PSScriptRoot -Parent
-Push-Location $root
-try {
-    docker compose stop
-    if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed." }
-    Get-Service 'actions.runner.arti-labs.arti-windows-*' -ErrorAction SilentlyContinue | Stop-Service
-} finally { Pop-Location }
+param([ValidateSet('all','linux','windows')][string]$Platform = 'all', [switch]$Drained,
+    [string]$ConfigPath = (Join-Path $PSScriptRoot '../config/runners.json'))
+& "$PSScriptRoot/invoke-native.ps1" -Action stop -Platform $Platform -Drained:$Drained -ConfigPath $ConfigPath

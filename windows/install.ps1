@@ -1,99 +1,52 @@
 #Requires -RunAsAdministrator
-
 param(
-    [string]$RunnerVersion = "2.338.2",
-    [string]$RunnerName = "arti-windows-01",
+    [string]$RunnerName = 'arti-windows-01',
     [string]$RunnerDirectory,
-    [Parameter(Mandatory=$true)][ValidatePattern("^[a-fA-F0-9]{64}$")][string]$ExpectedSha256,
-    [string]$GitHubUrl = "https://github.com/arti-labs",
-    [string]$RunnerGroup = "Default",
-    [string]$RunnerLabels = "native,desktop,build,arti-labs"
+    [string]$RunnerVersion,
+    [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedSha256,
+    [string]$RunnerLabels = '',
+    [string]$ConfigPath = (Join-Path $PSScriptRoot '../config/runners.json')
 )
-
-$ErrorActionPreference = "Stop"
-if (-not $RunnerDirectory) { $RunnerDirectory = Join-Path "D:\actions-runner" $RunnerName }
+. "$PSScriptRoot/../scripts/common.ps1"
+$c = Get-RunnerConfig $ConfigPath
+if ($c.windows.names -notcontains $RunnerName) { throw 'Runner is not in the inventory.' }
+if (-not $RunnerVersion) { $RunnerVersion = $c.runnerVersion }
+if ($RunnerVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid runner version.' }
+if (-not $ExpectedSha256) {
+    if ($RunnerVersion -ne $c.runnerVersion) { throw 'A version override requires its official SHA256.' }
+    $ExpectedSha256 = $c.windows.sha256
+}
+$labels = @(Get-WindowsRunnerLabels $c $RunnerLabels)
+if (-not $RunnerDirectory) { $RunnerDirectory = Join-Path $c.windows.root $RunnerName }
 $RunnerDirectory = [IO.Path]::GetFullPath($RunnerDirectory)
-$PreviousLocation = Get-Location
-try {
-
-New-Item -ItemType Directory `
-    -Path $RunnerDirectory `
-    -Force | Out-Null
-
-Set-Location $RunnerDirectory
-
-if (Test-Path ".runner") {
-    Write-Host "Runner already registered." `
-        -ForegroundColor Yellow
-    $serviceFile = Join-Path $RunnerDirectory ".service"
-    if (-not (Test-Path $serviceFile)) { throw "Registration exists but service metadata is missing. Inspect and repair or remove registration first." }
-    $serviceName = (Get-Content $serviceFile -Raw).Trim()
-    Get-Service -Name $serviceName -ErrorAction Stop
+if (Test-Path -LiteralPath (Join-Path $RunnerDirectory '.runner')) {
+    Assert-RunnerService $RunnerDirectory $RunnerName $c.windows.account $labels
     return
 }
-
-$Archive = "actions-runner-win-x64-$RunnerVersion.zip"
-
-$DownloadUrl = "https://github.com/actions/runner/releases/download/v$RunnerVersion/$Archive"
-
-Write-Host "Downloading GitHub Actions Runner..." `
-    -ForegroundColor Cyan
-
-Invoke-WebRequest `
-    -Uri $DownloadUrl `
-    -OutFile $Archive
-
-if ($ExpectedSha256) {
-    if ((Get-FileHash $Archive -Algorithm SHA256).Hash -ne $ExpectedSha256) { Remove-Item $Archive; throw "Runner archive checksum mismatch." }
-} else { Write-Warning "Runner checksum not supplied." }
-
-Write-Host "Extracting runner..." `
-    -ForegroundColor Cyan
-
-Expand-Archive `
-    -Path $Archive `
-    -DestinationPath $RunnerDirectory `
-    -Force
-
-Remove-Item $Archive
-
-$SecureToken = Read-Host `
-    "Enter GitHub Runner Registration Token" `
-    -AsSecureString
-
-$Token = [System.Net.NetworkCredential]::new(
-    "",
-    $SecureToken
-).Password
-
+if ((Test-Path -LiteralPath $RunnerDirectory) -and @(Get-ChildItem -LiteralPath $RunnerDirectory -Force).Count) {
+    throw 'Non-empty runner directory. Inspect partial installation; no files were overwritten.'
+}
+& "$PSScriptRoot/preflight.ps1"
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("arti-runner-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Path $tmp | Out-Null
 try {
-    Write-Host "Registering runner..." `
-        -ForegroundColor Cyan
-
-    & .\config.cmd `
-        --url $GitHubUrl `
-        --token $Token `
-        --name $RunnerName `
-        --runnergroup $RunnerGroup `
-        --labels $RunnerLabels `
-        --work "_work" `
-        --unattended `
-        --runasservice `
-        --windowslogonaccount "NT AUTHORITY\NETWORK SERVICE"
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "Runner registration failed."
-    }
+    $archive = Join-Path $tmp 'runner.zip'
+    Invoke-WebRequest -Uri "https://github.com/actions/runner/releases/download/v$RunnerVersion/actions-runner-win-x64-$RunnerVersion.zip" -OutFile $archive
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $ExpectedSha256) { throw 'Runner SHA256 mismatch.' }
+    New-Item -ItemType Directory -Path $RunnerDirectory -Force | Out-Null
+    Expand-Archive -LiteralPath $archive -DestinationPath $RunnerDirectory
+    if (-not (Test-Path -LiteralPath (Join-Path $RunnerDirectory 'config.cmd'))) { throw 'Extraction failed.' }
+    $secureToken = Read-Host 'GitHub registration token' -AsSecureString
+    $token = [System.Net.NetworkCredential]::new('', $secureToken).Password
+    if (-not $token) { throw 'Empty registration token.' }
+    Push-Location $RunnerDirectory
+    try {
+        & .\config.cmd --url $c.githubUrl --token $token --name $RunnerName --runnergroup $c.runnerGroup --labels ($labels -join ',') --work _work --unattended --runasservice --windowslogonaccount $c.windows.account
+        if ($LASTEXITCODE -ne 0) { throw 'Runner registration failed.' }
+    } finally { Pop-Location }
+    Assert-RunnerService $RunnerDirectory $RunnerName $c.windows.account $labels
+    Write-Host 'Runner installed; local checks passed. Confirm labels and Idle on GitHub.'
+} finally {
+    Remove-Variable token,secureToken -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $tmp -Recurse -Force
 }
-finally {
-    Remove-Variable Token -ErrorAction SilentlyContinue
-    Remove-Variable SecureToken -ErrorAction SilentlyContinue
-}
-
-Write-Host "Windows Runner installed." `
-    -ForegroundColor Green
-
-if (-not (Test-Path ".service")) { throw "Service metadata missing after registration." }
-Get-Service -Name (Get-Content ".service" -Raw).Trim()
-} finally { Set-Location $PreviousLocation }
-

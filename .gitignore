@@ -13,3 +13,6 @@ _diag/
 *.zip
 *.tar.gz
 *.log
+
+__pycache__/
+*.pyc

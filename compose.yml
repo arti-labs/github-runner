@@ -4,11 +4,13 @@ x-runner: &runner
   image: arti-labs/github-runner:${RUNNER_VERSION}
   pull_policy: never
 
+  profiles: [legacy]
+
   restart: unless-stopped
   init: true
 
   env_file:
-    - .env
+    - ${RUNNER_ENV_FILE:-.env}
 
   group_add:
     - "${DOCKER_GID}"
