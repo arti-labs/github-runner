@@ -1,4 +1,4 @@
-# Arti Labs — GitHub Self-hosted Runners
+# Arti Labs: runner tự vận hành cho GitHub Actions
 
 Cấu hình chuẩn Phase 12: **2 Linux native + 2 Windows native**. Docker container là tùy chọn tương thích cũ, không thuộc bốn runner mặc định.
 
