@@ -1,0 +1,62 @@
+# Runs on the management runner, which has full control of the web server and the Ubuntu machine. ASCII only.
+# The job is skipped when the repository is public, when somebody else starts it, or from any branch but main.
+name: Quan ly runner
+
+on:
+  workflow_dispatch:
+    inputs:
+      viec:
+        description: list = xem, create = tao, remove = go
+        type: choice
+        options: [list, create, remove]
+      to_chuc:
+        description: arti = arti-labs, wbm = wbm-media
+        type: choice
+        options: [arti, wbm]
+      may:
+        description: May cai runner
+        type: choice
+        options: [ubuntu, windows]
+      loai:
+        description: build = build va kiem thu, deploy = trien khai (chi Windows, toan quyen tren may)
+        type: choice
+        options: [build, deploy]
+      ten:
+        description: Ten runner, vi du wbm-linux-01
+        default: ''
+      nhan:
+        description: Nhan them, cach nhau bang dau phay (deploy bat buoc co, vi du web-server)
+        default: ''
+      chap_nhan_mat_nhan:
+        description: Go ca khi khong con runner nao khac co du nhan nay
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: quan-ly-runner
+
+jobs:
+  run:
+    if: github.event.repository.private && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: [quan-tri-runner]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+        env:
+          # Only the key of the chosen organization reaches the job
+          ORG_TOKEN: ${{ secrets[format('RUNNER_TOKEN_{0}', inputs.to_chuc)] }}
+          VIEC: ${{ inputs.viec }}
+          TO_CHUC: ${{ inputs.to_chuc }}
+          MAY: ${{ inputs.may }}
+          LOAI: ${{ inputs.loai }}
+          TEN: ${{ inputs.ten }}
+          NHAN: ${{ inputs.nhan }}
+          MAT_NHAN: ${{ inputs.chap_nhan_mat_nhan }}
+        run: |
+          & .\manage.ps1 -Action $env:VIEC -Prefix $env:TO_CHUC -Os $env:MAY -Kind $env:LOAI -Name "$env:TEN" -Labels "$env:NHAN" -AllowLabelLoss:($env:MAT_NHAN -eq 'true')
+          exit $LASTEXITCODE
